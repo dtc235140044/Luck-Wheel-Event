@@ -1,0 +1,333 @@
+import React, { useEffect, useState, useRef } from 'react';
+import { io } from 'socket.io-client';
+import {
+  QrCode,
+  Database,
+  Music,
+  Users,
+  Minus,
+  Plus,
+  Sparkles,
+} from 'lucide-react';
+import Snowfall from '../components/Snowfall';
+import { CornerGarland, GiftBox } from '../components/ChristmasDecor';
+import SnowGlobeCarousel from '../components/SnowGlobeCarousel';
+import WinnerModal from '../components/WinnerModal';
+import QrModal from '../components/QrModal';
+import DataDrawer from '../components/DataDrawer';
+import { christmasAudio } from '../utils/audio';
+
+export default function WheelStagePage() {
+  const [state, setState] = useState({
+    participants: [],
+    eligible: [],
+    winners: [],
+    totalCount: 0,
+    eligibleCount: 0,
+    winnerCount: 0,
+  });
+
+  const [drawCount, setDrawCount] = useState(1);
+  const [isSpinning, setIsSpinning] = useState(false);
+  const [latestWinners, setLatestWinners] = useState([]);
+  const [showWinnerModal, setShowWinnerModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [showDataDrawer, setShowDataDrawer] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const spinTimerRef = useRef(null);
+  const isSpinningRef = useRef(false);
+  const pendingStateRef = useRef(null);
+
+  useEffect(() => {
+    // Initial fetch
+    fetch('/api/state')
+      .then((r) => r.json())
+      .then(setState)
+      .catch(() => {});
+
+    // Realtime Socket.IO sync (buffer updates while spinning so winners aren't spoiled early)
+    const socket = io();
+    socket.on('state:update', (newState) => {
+      if (isSpinningRef.current) {
+        pendingStateRef.current = newState;
+      } else {
+        setState(newState);
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+      christmasAudio.stopMusic();
+      if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+    };
+  }, []);
+
+  // Allow host to freely choose drawCount (1 to 100) using - / + or typing directly
+
+  const handleToggleMusic = async () => {
+    const playing = await christmasAudio.toggleMusic();
+    setMusicOn(playing);
+  };
+
+  const handleDeleteParticipant = async (id) => {
+    await fetch(`/api/participants/${id}`, { method: 'DELETE' });
+  };
+
+  const handleSpin = async () => {
+    if (isSpinning) return;
+    setErrorMsg('');
+
+    if (state.eligibleCount === 0) {
+      setErrorMsg('Chưa có người chơi nào trong danh sách quay. Hãy quét mã QR để đăng ký!');
+      return;
+    }
+
+    isSpinningRef.current = true;
+    pendingStateRef.current = null;
+    setIsSpinning(true);
+    setShowWinnerModal(false);
+
+    try {
+      const res = await fetch('/api/spin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: drawCount }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        isSpinningRef.current = false;
+        setIsSpinning(false);
+        if (pendingStateRef.current) {
+          setState(pendingStateRef.current);
+          pendingStateRef.current = null;
+        }
+        setErrorMsg(data.error || 'Không thể quay thưởng.');
+        return;
+      }
+
+      // Let the 3D carousel spin dramatically for 4.2s before revealing winners & updating the winners board
+      spinTimerRef.current = setTimeout(() => {
+        isSpinningRef.current = false;
+        setIsSpinning(false);
+        setState(pendingStateRef.current || data.state);
+        pendingStateRef.current = null;
+        setLatestWinners(data.winners || []);
+        setShowWinnerModal(true);
+      }, 4200);
+    } catch {
+      isSpinningRef.current = false;
+      setIsSpinning(false);
+      if (pendingStateRef.current) {
+        setState(pendingStateRef.current);
+        pendingStateRef.current = null;
+      }
+      setErrorMsg('Lỗi kết nối tới máy chủ.');
+    }
+  };
+
+  return (
+    <div className="stage-bg relative flex min-h-screen w-full flex-col overflow-hidden text-white">
+      {/* Spotlights & Falling Snow */}
+      <div className="spotlight-left pointer-events-none fixed inset-0 z-0" />
+      <div className="spotlight-right pointer-events-none fixed inset-0 z-0" />
+      <Snowfall count={85} zIndex={5} />
+
+      {/* Top Corner Christmas Garlands (matching Image 1) */}
+      <div className="pointer-events-none fixed left-0 top-0 z-20 w-52 sm:w-64 md:w-72">
+        <CornerGarland />
+      </div>
+      <div className="pointer-events-none fixed right-0 top-0 z-20 w-52 sm:w-64 md:w-72">
+        <CornerGarland flip />
+      </div>
+
+      {/* Top Floating Control Bar */}
+      <header className="relative z-30 mx-auto flex w-full max-w-7xl flex-wrap items-center justify-center gap-2 px-4 pt-4 sm:gap-3 sm:pt-5">
+        <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-black/45 px-4 py-2 text-xs font-bold text-amber-100 backdrop-blur-md sm:text-sm">
+          <Users className="h-4 w-4 text-amber-300" />
+          <span>
+            Đã đăng ký: <strong className="text-amber-300">{state.totalCount}</strong>
+          </span>
+          <span className="text-white/30">|</span>
+          <span>
+            Chờ quay: <strong className="text-emerald-300">{state.eligibleCount}</strong>
+          </span>
+        </div>
+
+        <button
+          onClick={() => setShowQrModal(true)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-gradient-to-b from-emerald-800 to-emerald-950 px-4 py-2 text-xs font-bold text-amber-100 shadow-lg transition hover:brightness-115 sm:text-sm"
+        >
+          <QrCode className="h-4 w-4 text-amber-300" />
+          Mã QR Đăng Ký
+        </button>
+
+        <button
+          onClick={() => setShowDataDrawer(true)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-black/45 px-4 py-2 text-xs font-bold text-amber-100 backdrop-blur-md transition hover:bg-black/65 sm:text-sm"
+        >
+          <Database className="h-4 w-4 text-amber-300" />
+          Kho Dữ Liệu
+        </button>
+
+        <button
+          onClick={handleToggleMusic}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold backdrop-blur-md transition sm:text-sm ${
+            musicOn
+              ? 'border-amber-300 bg-amber-400/25 text-amber-200'
+              : 'border-white/25 bg-black/45 text-white/80 hover:bg-black/65'
+          }`}
+          title="Bật/Tắt nhạc Giáng Sinh"
+        >
+          <Music className={`h-4 w-4 ${musicOn ? 'animate-bounce text-amber-300' : ''}`} />
+          {musicOn ? 'Nhạc Noel: Bật' : 'Nhạc Noel: Tắt'}
+        </button>
+      </header>
+
+      {/* Centered Stage Title */}
+      <div className="relative z-20 mx-auto mt-1 px-4 text-center sm:mt-2">
+        <h1 className="gold-text font-cinzel inline-block text-xl font-bold uppercase tracking-wider sm:text-3xl md:text-4xl">
+          HỘI THÁNH LỜI SỰ SỐNG BẮC NAM
+        </h1>
+      </div>
+
+      {/* Main Stage Layout (Center Snow Globe + Right Winners Board like Image 1) */}
+      <main className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center gap-6 px-4 pb-24 pt-4 lg:flex-row lg:items-center lg:justify-between lg:pb-12">
+        {/* Left/Center: Snow Globe 3D Rotating Carousel */}
+        <div className="flex flex-1 flex-col items-center justify-center">
+          <SnowGlobeCarousel
+            eligible={state.eligible}
+            isSpinning={isSpinning}
+            highlightWinner={latestWinners[0] || null}
+          />
+
+          {errorMsg && (
+            <div className="mt-3 rounded-xl border border-amber-300/60 bg-red-950/85 px-4 py-2 text-center text-sm font-semibold text-amber-200 shadow-lg">
+              {errorMsg}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Emerald Green DANH SÁCH TRÚNG THƯỞNG Panel + Spin Controls */}
+        <div className="flex w-full max-w-md flex-col items-center gap-5 lg:w-[340px] lg:shrink-0">
+          {/* Winners Panel matching Image 1 */}
+          <div className="w-full rounded-2xl border-2 border-amber-300/80 bg-gradient-to-b from-[#0b4228]/95 to-[#062919]/95 p-4 shadow-[0_14px_40px_rgba(0,0,0,0.65)] backdrop-blur-sm">
+            <div className="border-b border-amber-300/35 pb-2.5 text-center">
+              <h2 className="text-lg font-black uppercase tracking-wider text-amber-200 drop-shadow">
+                DANH SÁCH
+              </h2>
+              <h2 className="text-lg font-black uppercase tracking-wider text-amber-200 drop-shadow">
+                TRÚNG THƯỞNG
+              </h2>
+            </div>
+
+            <div className="mt-3 max-h-[260px] space-y-2 overflow-y-auto pr-1">
+              {state.winners.length === 0 ? (
+                <div className="py-10 text-center text-xs font-medium text-emerald-200/70">
+                  <Sparkles className="mx-auto mb-2 h-5 w-5 text-amber-300/60" />
+                  Chưa có kết quả quay thưởng
+                </div>
+              ) : (
+                state.winners.map((w, idx) => (
+                  <div
+                    key={w.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-black/25 px-3 py-2 text-sm"
+                  >
+                    <span className="shrink-0 font-black tracking-wide text-amber-300">
+                      {w.code}
+                    </span>
+                    <span className="truncate font-semibold text-amber-50">
+                      {w.fullName}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Draw Count Adjuster + Big Golden QUAY Button */}
+          <div className="flex w-full flex-col gap-3">
+            <div className="flex items-center justify-between rounded-2xl border border-amber-400/45 bg-black/45 px-4 py-2.5 backdrop-blur-md">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-100">
+                Số mã rút mỗi lượt:
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSpinning || drawCount <= 1}
+                  onClick={() => setDrawCount((c) => Math.max(1, c - 1))}
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-amber-400/25 text-amber-200 transition hover:bg-amber-400/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  disabled={isSpinning}
+                  value={drawCount}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '');
+                    if (!digits) {
+                      setDrawCount(1);
+                      return;
+                    }
+                    const v = parseInt(digits, 10);
+                    setDrawCount(Math.max(1, Math.min(v, 100)));
+                  }}
+                  className="w-12 rounded-lg border border-amber-400/50 bg-black/40 py-1 text-center text-base font-black text-amber-300 focus:border-amber-300 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={isSpinning || drawCount >= 100}
+                  onClick={() => setDrawCount((c) => Math.min(100, c + 1))}
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-amber-400/25 text-amber-200 transition hover:bg-amber-400/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSpin}
+              disabled={isSpinning}
+              className="gold-spin-btn shimmer-sweep relative w-full overflow-hidden rounded-2xl border-2 border-amber-100/80 py-4 text-center text-3xl font-black uppercase tracking-widest text-[#4a0e0e] disabled:cursor-not-allowed disabled:opacity-75"
+            >
+              {isSpinning ? 'ĐANG QUAY...' : 'QUAY'}
+            </button>
+          </div>
+        </div>
+      </main>
+
+      {/* Bottom-left festive gifts (matching Image 1) */}
+      <div className="pointer-events-none fixed bottom-2 left-3 z-10 hidden items-end gap-1 sm:flex">
+        <GiftBox color="red" className="h-16 w-16 -rotate-6" />
+        <GiftBox color="green" className="h-12 w-12 rotate-6" />
+      </div>
+
+      {/* Modals & Drawers */}
+      <WinnerModal
+        winners={showWinnerModal ? latestWinners : []}
+        onClose={() => setShowWinnerModal(false)}
+      />
+
+      <QrModal
+        isOpen={showQrModal}
+        onClose={() => setShowQrModal(false)}
+        totalCount={state.totalCount}
+      />
+
+      <DataDrawer
+        isOpen={showDataDrawer}
+        onClose={() => setShowDataDrawer(false)}
+        participants={state.participants}
+        totalCount={state.totalCount}
+        eligibleCount={state.eligibleCount}
+        winnerCount={state.winnerCount}
+        onDelete={handleDeleteParticipant}
+      />
+    </div>
+  );
+}

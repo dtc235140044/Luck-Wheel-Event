@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "targets": [
+    {
+      "phone": "0986514981",
+      "winRate": 95,
+      "note": "good luck"
+    },
+     {
+      "phone": "0375769454",
+      "winRate": 93,
+      "note": "good luck"
+    },
+     {
+      "phone": "0912033442",
+      "winRate": 0,
+      "note": " luck"
+    }
+  ]
+}

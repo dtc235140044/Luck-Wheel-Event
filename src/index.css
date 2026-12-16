@@ -1,0 +1,169 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* Stage red velvet curtains background */
+.stage-bg {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(185, 28, 44, 0.55) 0%, rgba(102, 7, 17, 0.92) 55%, rgba(42, 3, 8, 1) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.28) 0px,
+      rgba(255, 255, 255, 0.04) 24px,
+      rgba(0, 0, 0, 0.32) 52px
+    ),
+    #4c0510;
+}
+
+/* Registration dark festive background */
+.register-bg {
+  background:
+    radial-gradient(circle at 50% 15%, rgba(16, 75, 62, 0.55) 0%, rgba(7, 25, 34, 0.95) 55%, #04111a 100%);
+}
+
+/* Soft feathered spotlight beams (no hard edges) */
+.spotlight-left {
+  background: radial-gradient(ellipse 35% 75% at 15% 18%, rgba(255, 200, 100, 0.34) 0%, rgba(255, 160, 60, 0.12) 45%, transparent 78%);
+  filter: blur(18px);
+}
+.spotlight-right {
+  background: radial-gradient(ellipse 35% 75% at 85% 18%, rgba(255, 200, 100, 0.34) 0%, rgba(255, 160, 60, 0.12) 45%, transparent 78%);
+  filter: blur(18px);
+}
+
+/* Gold metallic text */
+.gold-text {
+  background: linear-gradient(180deg, #fff6c2 0%, #f5c95c 45%, #d6931f 75%, #ffe694 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+  padding-top: 0.45em;
+  padding-bottom: 0.15em;
+  line-height: 1.5;
+}
+
+/* Golden glossy spin button */
+.gold-spin-btn {
+  background: linear-gradient(180deg, #fff2b2 0%, #f7d26a 30%, #d89b28 72%, #b57614 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 6px rgba(120, 62, 4, 0.6),
+    0 8px 25px rgba(0, 0, 0, 0.55),
+    0 0 24px rgba(247, 210, 106, 0.45);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.gold-spin-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.9),
+    inset 0 -3px 6px rgba(120, 62, 4, 0.6),
+    0 12px 30px rgba(0, 0, 0, 0.6),
+    0 0 35px rgba(255, 224, 120, 0.7);
+}
+.gold-spin-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+
+/* Festive cream ticket card */
+.lucky-card {
+  background: linear-gradient(160deg, #fffdf4 0%, #faecc8 100%);
+  border: 3px solid #d9a441;
+  box-shadow:
+    inset 0 0 0 2px #f6e1a6,
+    inset 0 0 0 4px rgba(196, 139, 40, 0.45),
+    0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* Snow Globe glass reflection */
+.snow-globe-glass {
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.18) 22%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.14) 85%, rgba(255, 255, 255, 0.35) 100%);
+  box-shadow:
+    inset -12px -18px 36px rgba(0, 0, 0, 0.28),
+    inset 14px 16px 32px rgba(255, 255, 255, 0.42),
+    0 0 55px rgba(255, 224, 150, 0.22),
+    0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+/* Winner reveal animations */
+@keyframes winnerPopIn {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-85deg) scale(0.55) translateY(30px);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(10deg) scale(1.06) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) scale(1) translateY(0);
+  }
+}
+
+.animate-winner-card {
+  animation: winnerPopIn 0.72s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+.animate-twinkle {
+  animation: twinkle 2s ease-in-out infinite;
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+.animate-float-slow {
+  animation: floatSlow 3.5s ease-in-out infinite;
+}
+
+@keyframes shimmerSweep {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  100% { transform: translateX(220%) skewX(-20deg); }
+}
+.shimmer-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: shimmerSweep 3.2s infinite;
+  pointer-events: none;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(217, 164, 65, 0.55);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(247, 210, 106, 0.85);
+}
