@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { christmasAudio } from '../utils/audio';
 
 const PLACEHOLDER_CARDS = [
@@ -14,7 +14,33 @@ const PLACEHOLDER_CARDS = [
   { id: 'p10', code: 'NOEL20270', fullName: 'Mùa Đông Ấm Áp' },
 ];
 
-function OrnateCorner({ className = '' }) {
+const RADIUS_X = 310;
+const RADIUS_Z = 165;
+
+function computeCardPlacement(idx, count, currentAngle) {
+  const thetaDeg = (idx * (360 / count) + currentAngle) % 360;
+  const thetaRad = (thetaDeg * Math.PI) / 180;
+
+  const x = Math.sin(thetaRad) * RADIUS_X;
+  const z = Math.cos(thetaRad) * RADIUS_Z;
+  const depthNorm = (z + RADIUS_Z) / (2 * RADIUS_Z); // 0 (back) -> 1 (front)
+
+  // Front 5 cards are big and crisp; back cards tuck behind the globe cleanly
+  const scale = 0.64 + depthNorm * 0.44;
+  const opacity = depthNorm < 0.25 ? 0 : Math.min(1, (depthNorm - 0.22) * 1.45);
+  const rotateY = -Math.sin(thetaRad) * 44;
+  const zIndex = z >= -20 ? Math.round(25 + depthNorm * 35) : Math.round(depthNorm * 8);
+  const isFront = depthNorm > 0.9;
+
+  return {
+    transform: `translate3d(${x.toFixed(1)}px, ${(62 + (1 - depthNorm) * -18).toFixed(1)}px, 0) scale(${scale.toFixed(3)}) perspective(780px) rotateY(${rotateY.toFixed(1)}deg)`,
+    opacity: opacity.toFixed(3),
+    zIndex,
+    isFront,
+  };
+}
+
+const OrnateCorner = React.memo(function OrnateCorner({ className = '' }) {
   return (
     <svg viewBox="0 0 28 28" className={`pointer-events-none h-6 w-6 text-[#c58d28] ${className}`} fill="none">
       <path
@@ -26,17 +52,18 @@ function OrnateCorner({ className = '' }) {
       <circle cx="5.5" cy="5.5" r="1.6" fill="currentColor" />
     </svg>
   );
-}
+});
 
-export default function SnowGlobeCarousel({
+const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
   eligible = [],
   isSpinning = false,
+  paused = false,
   highlightWinner = null,
 }) {
-  const [angle, setAngle] = useState(0);
   const angleRef = useRef(0);
   const speedRef = useRef(0.2);
   const lastTickSectorRef = useRef(0);
+  const cardRefs = useRef([]);
 
   // 10 cards around the ring so the front arc is dense & rich (5 big cards always visible across the front)
   const displayCards = useMemo(() => {
@@ -54,10 +81,33 @@ export default function SnowGlobeCarousel({
     return list;
   }, [eligible, highlightWinner]);
 
+  const count = displayCards.length;
+
   useEffect(() => {
+    if (paused && !isSpinning) {
+      for (let idx = 0; idx < count; idx++) {
+        const el = cardRefs.current[idx];
+        if (el) el.classList.remove('lucky-card-front-spin');
+      }
+      return;
+    }
+
     let animId;
     let spinStartTime = null;
     const SPIN_DURATION = 4200;
+
+    const applyTransforms = () => {
+      const currentAngle = angleRef.current;
+      for (let idx = 0; idx < count; idx++) {
+        const el = cardRefs.current[idx];
+        if (!el) continue;
+        const placement = computeCardPlacement(idx, count, currentAngle);
+        el.style.transform = placement.transform;
+        el.style.opacity = placement.opacity;
+        el.style.zIndex = String(placement.zIndex);
+        el.classList.toggle('lucky-card-front-spin', placement.isFront && isSpinning);
+      }
+    };
 
     const tick = (now) => {
       if (isSpinning) {
@@ -74,12 +124,12 @@ export default function SnowGlobeCarousel({
         } else {
           const decel = (progress - 0.6) / 0.4;
           const eased = 1 - Math.pow(1 - decel, 3);
-          speedRef.current = Math.max(0.45, 15 * (1 - eased));
+          speedRef.current = Math.max(2.0, 15 * (1 - eased));
         }
 
         angleRef.current = (angleRef.current + speedRef.current) % 360;
 
-        const sector = Math.floor(angleRef.current / (360 / displayCards.length));
+        const sector = Math.floor(angleRef.current / (360 / count));
         if (sector !== lastTickSectorRef.current) {
           lastTickSectorRef.current = sector;
           christmasAudio.playSpinTick(0.9 + (speedRef.current / 15) * 0.45);
@@ -90,18 +140,13 @@ export default function SnowGlobeCarousel({
         angleRef.current = (angleRef.current + speedRef.current) % 360;
       }
 
-      setAngle(angleRef.current);
+      applyTransforms();
       animId = requestAnimationFrame(tick);
     };
 
     animId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(animId);
-  }, [isSpinning, displayCards.length]);
-
-  const count = displayCards.length;
-  // Wide elliptical orbit matching the reference where 5 large cards tightly hug the globe front
-  const radiusX = 310;
-  const radiusZ = 165;
+  }, [isSpinning, paused, count]);
 
   return (
     <div className="relative flex flex-col items-center justify-center select-none">
@@ -245,30 +290,21 @@ export default function SnowGlobeCarousel({
         {/* 3D Rotating Ring of Large Ornate Cards (Positioned lower so the 4 postcards shine above!) */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           {displayCards.map((item, idx) => {
-            const thetaDeg = (idx * (360 / count) + angle) % 360;
-            const thetaRad = (thetaDeg * Math.PI) / 180;
-
-            const x = Math.sin(thetaRad) * radiusX;
-            const z = Math.cos(thetaRad) * radiusZ;
-            const depthNorm = (z + radiusZ) / (2 * radiusZ); // 0 (back) -> 1 (front)
-
-            // Front 5 cards are big and crisp; back cards tuck behind the globe cleanly
-            const scale = 0.64 + depthNorm * 0.44;
-            const opacity = depthNorm < 0.25 ? 0 : Math.min(1, (depthNorm - 0.22) * 1.45);
-            const rotateY = -Math.sin(thetaRad) * 44;
-            const zIndex = z >= -20 ? Math.round(25 + depthNorm * 35) : Math.round(depthNorm * 8);
-            const isFront = depthNorm > 0.9;
+            const initial = computeCardPlacement(idx, count, angleRef.current);
 
             return (
               <div
-                key={`${item.id}-${idx}`}
+                key={idx}
+                ref={(el) => {
+                  cardRefs.current[idx] = el;
+                }}
                 style={{
-                  transform: `translate3d(${x.toFixed(1)}px, ${(62 + (1 - depthNorm) * -18).toFixed(1)}px, 0) scale(${scale.toFixed(3)}) perspective(780px) rotateY(${rotateY.toFixed(1)}deg)`,
-                  opacity: opacity.toFixed(3),
-                  zIndex,
+                  transform: initial.transform,
+                  opacity: initial.opacity,
+                  zIndex: initial.zIndex,
                 }}
                 className={`lucky-card absolute flex h-[176px] w-[142px] flex-col items-center justify-center rounded-xl px-3 py-4 text-center sm:h-[212px] sm:w-[166px] ${
-                  isFront && isSpinning ? 'ring-2 ring-amber-300 shadow-[0_0_28px_rgba(250,204,21,0.7)]' : ''
+                  initial.isFront && isSpinning ? 'lucky-card-front-spin' : ''
                 }`}
               >
                 {/* Ornate vintage gold corners matching reference */}
@@ -294,4 +330,6 @@ export default function SnowGlobeCarousel({
       </div>
     </div>
   );
-}
+});
+
+export default SnowGlobeCarousel;

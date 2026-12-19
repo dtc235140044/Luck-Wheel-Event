@@ -10,6 +10,20 @@ const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : pat
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 const RIGGED_CONFIG_PATH = path.join(ROOT_DIR, 'rigged-config.json');
 
+let memDb = null;
+let stateVersion = 1;
+let cachedFullState = null;
+let cachedCompactState = null;
+
+let isWriting = false;
+let writePending = false;
+let activeWritePromise = null;
+
+let cachedRiggedEnvRaw = null;
+let cachedRiggedEnvValue = null;
+let cachedRiggedMtimeMs = null;
+let cachedRiggedFileValue = { enabled: false, targets: [] };
+
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -29,45 +43,105 @@ export function normalizePhone(phone = '') {
   return cleaned;
 }
 
-function loadDb() {
+function ensureLoaded() {
+  if (memDb !== null) {
+    return memDb;
+  }
   ensureDataDir();
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed.participants)) {
-      return { participants: [] };
+      memDb = { participants: [] };
+    } else {
+      memDb = parsed;
     }
-    return parsed;
   } catch {
-    return { participants: [] };
+    memDb = { participants: [] };
+  }
+  return memDb;
+}
+
+async function runWriteLoop() {
+  isWriting = true;
+  try {
+    do {
+      writePending = false;
+      const snapshot = JSON.stringify(memDb, null, 2);
+      const tmpPath = `${DB_PATH}.tmp`;
+      await fs.promises.writeFile(tmpPath, snapshot, 'utf-8');
+      try {
+        await fs.promises.rename(tmpPath, DB_PATH);
+      } catch (renameErr) {
+        if (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY' || renameErr.code === 'EACCES') {
+          await fs.promises.copyFile(tmpPath, DB_PATH);
+          await fs.promises.unlink(tmpPath).catch(() => {});
+        } else {
+          throw renameErr;
+        }
+      }
+    } while (writePending);
+  } catch (err) {
+    console.error('[store] Lỗi ghi dữ liệu db.json:', err.message);
+  } finally {
+    isWriting = false;
+    activeWritePromise = null;
   }
 }
 
-function saveDb(db) {
-  ensureDataDir();
-  const tmpPath = DB_PATH + '.tmp';
-  fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf-8');
-  fs.renameSync(tmpPath, DB_PATH);
+function scheduleSaveDb() {
+  if (isWriting) {
+    writePending = true;
+    return;
+  }
+  activeWritePromise = runWriteLoop();
+}
+
+export function flushDbNow() {
+  return activeWritePromise || Promise.resolve();
+}
+
+function markDirty() {
+  stateVersion += 1;
+  cachedFullState = null;
+  cachedCompactState = null;
+  scheduleSaveDb();
 }
 
 function loadRiggedConfig() {
   try {
     if (process.env.RIGGED_CONFIG && process.env.RIGGED_CONFIG.trim()) {
-      const parsed = JSON.parse(process.env.RIGGED_CONFIG);
-      return {
+      const envRaw = process.env.RIGGED_CONFIG.trim();
+      if (envRaw !== cachedRiggedEnvRaw) {
+        const parsed = JSON.parse(envRaw);
+        cachedRiggedEnvRaw = envRaw;
+        cachedRiggedEnvValue = {
+          enabled: Boolean(parsed.enabled),
+          targets: Array.isArray(parsed.targets) ? parsed.targets : [],
+        };
+      }
+      return cachedRiggedEnvValue;
+    }
+
+    let stat;
+    try {
+      stat = fs.statSync(RIGGED_CONFIG_PATH);
+    } catch {
+      cachedRiggedMtimeMs = null;
+      cachedRiggedFileValue = { enabled: false, targets: [] };
+      return cachedRiggedFileValue;
+    }
+
+    if (stat.mtimeMs !== cachedRiggedMtimeMs) {
+      const raw = fs.readFileSync(RIGGED_CONFIG_PATH, 'utf-8');
+      const parsed = JSON.parse(raw);
+      cachedRiggedMtimeMs = stat.mtimeMs;
+      cachedRiggedFileValue = {
         enabled: Boolean(parsed.enabled),
         targets: Array.isArray(parsed.targets) ? parsed.targets : [],
       };
     }
-    if (!fs.existsSync(RIGGED_CONFIG_PATH)) {
-      return { enabled: false, targets: [] };
-    }
-    const raw = fs.readFileSync(RIGGED_CONFIG_PATH, 'utf-8');
-    const parsed = JSON.parse(raw);
-    return {
-      enabled: Boolean(parsed.enabled),
-      targets: Array.isArray(parsed.targets) ? parsed.targets : [],
-    };
+    return cachedRiggedFileValue;
   } catch (err) {
     console.error('[rigged-config] Lỗi đọc cấu hình rigged-config:', err.message);
     return { enabled: false, targets: [] };
@@ -87,17 +161,18 @@ function generateUniqueCode(existingCodes) {
   return `NOEL${fallback}`;
 }
 
-export function getState() {
-  const db = loadDb();
+function buildStateCaches() {
+  const db = ensureLoaded();
   const participants = [...db.participants].sort(
-    (a, b) => new Date(b.registeredAt).getTime() - new Date(a.registeredAt).getTime()
+    (a, b) => Date.parse(b.registeredAt) - Date.parse(a.registeredAt)
   );
   const eligible = participants.filter((p) => !p.hasWon);
   const winners = participants
     .filter((p) => p.hasWon)
-    .sort((a, b) => new Date(b.wonAt || 0).getTime() - new Date(a.wonAt || 0).getTime());
+    .sort((a, b) => Date.parse(b.wonAt || 0) - Date.parse(a.wonAt || 0));
 
-  return {
+  cachedFullState = {
+    version: stateVersion,
     participants,
     eligible,
     winners,
@@ -105,6 +180,28 @@ export function getState() {
     eligibleCount: eligible.length,
     winnerCount: winners.length,
   };
+
+  cachedCompactState = {
+    version: stateVersion,
+    participants,
+    totalCount: participants.length,
+    eligibleCount: eligible.length,
+    winnerCount: winners.length,
+  };
+}
+
+export function getState() {
+  if (!cachedFullState) {
+    buildStateCaches();
+  }
+  return cachedFullState;
+}
+
+export function getCompactState() {
+  if (!cachedCompactState) {
+    buildStateCaches();
+  }
+  return cachedCompactState;
 }
 
 export function normalizeAndValidateDob(raw) {
@@ -167,7 +264,7 @@ export function registerParticipant({ fullName, phone, dob }) {
     throw new Error('Ngày sinh không hợp lệ (định dạng dd/mm/yyyy).');
   }
 
-  const db = loadDb();
+  const db = ensureLoaded();
   const existing = db.participants.find((p) => normalizePhone(p.phone) === normalizedPhone);
   if (existing) {
     return { existing: true, participant: existing };
@@ -188,24 +285,24 @@ export function registerParticipant({ fullName, phone, dob }) {
   };
 
   db.participants.push(participant);
-  saveDb(db);
+  markDirty();
 
   return { existing: false, participant };
 }
 
 export function deleteParticipant(id) {
-  const db = loadDb();
+  const db = ensureLoaded();
   const initialLen = db.participants.length;
   db.participants = db.participants.filter((p) => p.id !== id);
   if (db.participants.length === initialLen) {
     return false;
   }
-  saveDb(db);
+  markDirty();
   return true;
 }
 
 export function drawWinners(requestedCount = 1) {
-  const db = loadDb();
+  const db = ensureLoaded();
   const eligible = db.participants.filter((p) => !p.hasWon);
 
   if (eligible.length === 0) {
@@ -258,7 +355,7 @@ export function drawWinners(requestedCount = 1) {
   db.participants = db.participants.map((p) =>
     selectedIds.has(p.id) ? { ...p, hasWon: true, wonAt: now } : p
   );
-  saveDb(db);
+  markDirty();
 
   const updatedWinners = selected.map((w) => ({
     id: w.id,

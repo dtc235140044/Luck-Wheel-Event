@@ -17,8 +17,42 @@ import QrModal from '../components/QrModal';
 import DataDrawer from '../components/DataDrawer';
 import { christmasAudio } from '../utils/audio';
 
+const EMPTY_WINNERS = [];
+const SPIN_DURATION_MS = 4200;
+
+function hydrateState(raw) {
+  const participants = Array.isArray(raw?.participants) ? raw.participants : [];
+  const eligible = Array.isArray(raw?.eligible)
+    ? raw.eligible
+    : participants.filter((p) => !p.hasWon);
+  const winners = Array.isArray(raw?.winners)
+    ? raw.winners
+    : participants
+        .filter((p) => p.hasWon)
+        .sort((a, b) => Date.parse(b.wonAt || 0) - Date.parse(a.wonAt || 0));
+
+  return {
+    version: Number(raw?.version) || 0,
+    participants,
+    eligible,
+    winners,
+    totalCount: typeof raw?.totalCount === 'number' ? raw.totalCount : participants.length,
+    eligibleCount: typeof raw?.eligibleCount === 'number' ? raw.eligibleCount : eligible.length,
+    winnerCount: typeof raw?.winnerCount === 'number' ? raw.winnerCount : winners.length,
+  };
+}
+
+function pickNewerState(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  const va = Number(a.version) || 0;
+  const vb = Number(b.version) || 0;
+  return vb >= va ? b : a;
+}
+
 export default function WheelStagePage() {
   const [state, setState] = useState({
+    version: 0,
     participants: [],
     eligible: [],
     winners: [],
@@ -38,22 +72,45 @@ export default function WheelStagePage() {
 
   const spinTimerRef = useRef(null);
   const isSpinningRef = useRef(false);
+  const showWinnerModalRef = useRef(false);
   const pendingStateRef = useRef(null);
+  const latestVersionRef = useRef(0);
+
+  const applyIncomingState = (rawState) => {
+    if (!rawState) return;
+    const hydrated = hydrateState(rawState);
+    if (hydrated.version > 0 && hydrated.version < latestVersionRef.current) {
+      return;
+    }
+    if (hydrated.version > latestVersionRef.current) {
+      latestVersionRef.current = hydrated.version;
+    }
+    setState(hydrated);
+  };
 
   useEffect(() => {
     // Initial fetch
     fetch('/api/state')
       .then((r) => r.json())
-      .then(setState)
+      .then((data) => {
+        if (isSpinningRef.current || showWinnerModalRef.current) {
+          pendingStateRef.current = pickNewerState(pendingStateRef.current, data);
+        } else {
+          applyIncomingState(data);
+        }
+      })
       .catch(() => {});
 
-    // Realtime Socket.IO sync (buffer updates while spinning so winners aren't spoiled early)
-    const socket = io();
+    // Realtime Socket.IO sync (buffer updates while spinning or showing WinnerModal)
+    const socket = io({
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
+    });
     socket.on('state:update', (newState) => {
-      if (isSpinningRef.current) {
-        pendingStateRef.current = newState;
+      if (isSpinningRef.current || showWinnerModalRef.current) {
+        pendingStateRef.current = pickNewerState(pendingStateRef.current, newState);
       } else {
-        setState(newState);
+        applyIncomingState(newState);
       }
     });
 
@@ -63,6 +120,16 @@ export default function WheelStagePage() {
       if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
     };
   }, []);
+
+  const handleCloseWinnerModal = () => {
+    showWinnerModalRef.current = false;
+    setShowWinnerModal(false);
+    if (pendingStateRef.current) {
+      const queued = pendingStateRef.current;
+      pendingStateRef.current = null;
+      applyIncomingState(queued);
+    }
+  };
 
   // Allow host to freely choose drawCount (1 to 100) using - / + or typing directly
 
@@ -85,9 +152,11 @@ export default function WheelStagePage() {
     }
 
     isSpinningRef.current = true;
+    showWinnerModalRef.current = false;
     pendingStateRef.current = null;
     setIsSpinning(true);
     setShowWinnerModal(false);
+    const spinStartedAt = performance.now();
 
     try {
       const res = await fetch('/api/spin', {
@@ -101,28 +170,36 @@ export default function WheelStagePage() {
         isSpinningRef.current = false;
         setIsSpinning(false);
         if (pendingStateRef.current) {
-          setState(pendingStateRef.current);
+          const queued = pendingStateRef.current;
           pendingStateRef.current = null;
+          applyIncomingState(queued);
         }
         setErrorMsg(data.error || 'Không thể quay thưởng.');
         return;
       }
 
-      // Let the 3D carousel spin dramatically for 4.2s before revealing winners & updating the winners board
+      const elapsed = performance.now() - spinStartedAt;
+      const remainingMs = Math.max(400, SPIN_DURATION_MS - elapsed);
+      pendingStateRef.current = pickNewerState(pendingStateRef.current, data.state);
+
+      // Absorb network/server latency into the 4.2s spin window before revealing winners
       spinTimerRef.current = setTimeout(() => {
         isSpinningRef.current = false;
+        showWinnerModalRef.current = true;
         setIsSpinning(false);
-        setState(pendingStateRef.current || data.state);
+        const finalState = pickNewerState(data.state, pendingStateRef.current);
         pendingStateRef.current = null;
+        applyIncomingState(finalState);
         setLatestWinners(data.winners || []);
         setShowWinnerModal(true);
-      }, 4200);
+      }, remainingMs);
     } catch {
       isSpinningRef.current = false;
       setIsSpinning(false);
       if (pendingStateRef.current) {
-        setState(pendingStateRef.current);
+        const queued = pendingStateRef.current;
         pendingStateRef.current = null;
+        applyIncomingState(queued);
       }
       setErrorMsg('Lỗi kết nối tới máy chủ.');
     }
@@ -133,7 +210,7 @@ export default function WheelStagePage() {
       {/* Spotlights & Falling Snow */}
       <div className="spotlight-left pointer-events-none fixed inset-0 z-0" />
       <div className="spotlight-right pointer-events-none fixed inset-0 z-0" />
-      <Snowfall count={85} zIndex={5} />
+      <Snowfall count={85} zIndex={5} paused={showWinnerModal} />
 
       {/* Top Corner Christmas Garlands (matching Image 1) */}
       <div className="pointer-events-none fixed left-0 top-0 z-20 w-52 sm:w-64 md:w-72">
@@ -200,6 +277,7 @@ export default function WheelStagePage() {
           <SnowGlobeCarousel
             eligible={state.eligible}
             isSpinning={isSpinning}
+            paused={showWinnerModal}
             highlightWinner={latestWinners[0] || null}
           />
 
@@ -309,8 +387,8 @@ export default function WheelStagePage() {
 
       {/* Modals & Drawers */}
       <WinnerModal
-        winners={showWinnerModal ? latestWinners : []}
-        onClose={() => setShowWinnerModal(false)}
+        winners={showWinnerModal ? latestWinners : EMPTY_WINNERS}
+        onClose={handleCloseWinnerModal}
       />
 
       <QrModal

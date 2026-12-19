@@ -91,6 +91,14 @@
     0 12px 30px rgba(0, 0, 0, 0.55);
 }
 
+.lucky-card-front-spin {
+  box-shadow:
+    0 0 0 2px #fcd34d,
+    0 0 28px rgba(250, 204, 21, 0.7),
+    inset 0 0 0 2px #f6e1a6,
+    inset 0 0 0 4px rgba(196, 139, 40, 0.45);
+}
+
 /* Snow Globe glass reflection */
 .snow-globe-glass {
   background:

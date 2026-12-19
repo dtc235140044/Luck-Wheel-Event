@@ -8,9 +8,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   getState,
+  getCompactState,
   registerParticipant,
   deleteParticipant,
   drawWinners,
+  flushDbNow,
 } from './store.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -63,8 +65,32 @@ function getLanIps() {
   return results;
 }
 
-function broadcastState() {
-  io.emit('state:update', getState());
+const BROADCAST_THROTTLE_MS = 250;
+let broadcastTimer = null;
+let broadcastImmediateScheduled = false;
+let lastBroadcastAt = 0;
+
+function emitCompactStateNow() {
+  if (broadcastTimer) {
+    clearTimeout(broadcastTimer);
+    broadcastTimer = null;
+  }
+  broadcastImmediateScheduled = false;
+  lastBroadcastAt = Date.now();
+  io.emit('state:update', getCompactState());
+}
+
+function scheduleBroadcastState() {
+  if (broadcastTimer || broadcastImmediateScheduled) {
+    return;
+  }
+  const elapsed = Date.now() - lastBroadcastAt;
+  if (elapsed >= BROADCAST_THROTTLE_MS) {
+    broadcastImmediateScheduled = true;
+    setImmediate(emitCompactStateNow);
+  } else {
+    broadcastTimer = setTimeout(emitCompactStateNow, BROADCAST_THROTTLE_MS - elapsed);
+  }
 }
 
 // API Routes
@@ -121,14 +147,14 @@ app.post('/api/register', (req, res) => {
   try {
     const { fullName, phone, dob } = req.body || {};
     const result = registerParticipant({ fullName, phone, dob });
-    if (!result.existing) {
-      broadcastState();
-    }
     res.json({
       ok: true,
       existing: result.existing,
       participant: result.participant,
     });
+    if (!result.existing) {
+      scheduleBroadcastState();
+    }
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -139,17 +165,24 @@ app.delete('/api/participants/:id', (req, res) => {
   if (!removed) {
     return res.status(404).json({ ok: false, error: 'Không tìm thấy người dùng.' });
   }
-  broadcastState();
   res.json({ ok: true });
+  scheduleBroadcastState();
 });
 
 app.post('/api/spin', (req, res) => {
   try {
     const { count } = req.body || {};
     const winners = drawWinners(count);
-    const state = getState();
-    io.emit('state:update', state);
+    const state = getCompactState();
     res.json({ ok: true, winners, state });
+    if (broadcastTimer) {
+      clearTimeout(broadcastTimer);
+      broadcastTimer = null;
+    }
+    if (!broadcastImmediateScheduled) {
+      broadcastImmediateScheduled = true;
+      setImmediate(emitCompactStateNow);
+    }
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -157,7 +190,7 @@ app.post('/api/spin', (req, res) => {
 
 // Socket.IO connection
 io.on('connection', (socket) => {
-  socket.emit('state:update', getState());
+  socket.emit('state:update', getCompactState());
 });
 
 // Serve built frontend in production
@@ -178,3 +211,13 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`   - Màn hình vòng quay:  http://localhost:${PORT}`);
   console.log(`   - Link QR (cùng WiFi): http://${lanIp}:${PORT}/register\n`);
 });
+
+let shuttingDown = false;
+async function handleShutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await flushDbNow();
+  process.exit(0);
+}
+process.on('SIGINT', handleShutdown);
+process.on('SIGTERM', handleShutdown);

@@ -1,6 +1,6 @@
 import React from 'react';
 
-export function CornerGarland({ flip = false }) {
+export const CornerGarland = React.memo(function CornerGarland({ flip = false }) {
   return (
     <svg
       viewBox="0 0 280 180"
@@ -78,9 +78,9 @@ export function CornerGarland({ flip = false }) {
       </defs>
     </svg>
   );
-}
+});
 
-export function GiftBox({ color = 'red', className = 'w-14 h-14' }) {
+export const GiftBox = React.memo(function GiftBox({ color = 'red', className = 'w-14 h-14' }) {
   const palette =
     color === 'green'
       ? { box: '#15803d', lid: '#16a34a', ribbon: '#facc15' }
@@ -97,9 +97,9 @@ export function GiftBox({ color = 'red', className = 'w-14 h-14' }) {
       />
     </svg>
   );
-}
+});
 
-export function CandyCane({ className = 'w-12 h-20', flip = false }) {
+export const CandyCane = React.memo(function CandyCane({ className = 'w-12 h-20', flip = false }) {
   return (
     <svg
       viewBox="0 0 48 80"
@@ -121,4 +121,4 @@ export function CandyCane({ className = 'w-12 h-20', flip = false }) {
       />
     </svg>
   );
-}
+});
