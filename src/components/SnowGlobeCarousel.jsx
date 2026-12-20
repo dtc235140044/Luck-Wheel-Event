@@ -1,18 +1,26 @@
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useRef, useMemo, useState } from 'react';
 import { christmasAudio } from '../utils/audio';
 
-const PLACEHOLDER_CARDS = [
-  { id: 'p1', code: 'NOEL20261', fullName: 'Đang chờ người chơi' },
-  { id: 'p2', code: 'NOEL20262', fullName: 'Quét mã QR tham gia' },
-  { id: 'p3', code: 'NOEL20263', fullName: 'Giáng Sinh An Lành' },
-  { id: 'p4', code: 'NOEL20264', fullName: 'Chúc Bạn May Mắn' },
-  { id: 'p5', code: 'NOEL20265', fullName: 'Vòng Quay Kỳ Diệu' },
-  { id: 'p6', code: 'NOEL20266', fullName: 'Quà Tặng Bất Ngờ' },
-  { id: 'p7', code: 'NOEL20267', fullName: 'Đêm Hội Giáng Sinh' },
-  { id: 'p8', code: 'NOEL20268', fullName: 'Rinh Quà Cực Đỉnh' },
-  { id: 'p9', code: 'NOEL20269', fullName: 'Săn Mã May Mắn' },
-  { id: 'p10', code: 'NOEL20270', fullName: 'Mùa Đông Ấm Áp' },
+const PLACEHOLDER_LABELS = [
+  'Đang chờ người chơi',
+  'Quét mã QR tham gia',
+  'Giáng Sinh An Lành',
+  'Chúc Bạn May Mắn',
+  'Vòng Quay Kỳ Diệu',
+  'Quà Tặng Bất Ngờ',
+  'Đêm Hội Giáng Sinh',
+  'Rinh Quà Cực Đỉnh',
+  'Săn Mã May Mắn',
+  'Mùa Đông Ấm Áp',
 ];
+
+function buildPlaceholderCards(year) {
+  return PLACEHOLDER_LABELS.map((fullName, idx) => ({
+    id: `p${idx + 1}`,
+    code: `NOEL${year}${(idx + 1) % 10}`,
+    fullName,
+  }));
+}
 
 const RADIUS_X = 310;
 const RADIUS_Z = 165;
@@ -60,16 +68,25 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
   paused = false,
   highlightWinner = null,
 }) {
+  const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
   const angleRef = useRef(0);
   const speedRef = useRef(0.2);
   const lastTickSectorRef = useRef(0);
   const cardRefs = useRef([]);
 
+  useEffect(() => {
+    const id = setInterval(() => {
+      const y = new Date().getFullYear();
+      setCurrentYear((prev) => (prev !== y ? y : prev));
+    }, 60000);
+    return () => clearInterval(id);
+  }, []);
+
   // 10 cards around the ring so the front arc is dense & rich (5 big cards always visible across the front)
   const displayCards = useMemo(() => {
     const SLOT_COUNT = 10;
     if (eligible.length === 0) {
-      return PLACEHOLDER_CARDS.slice(0, SLOT_COUNT);
+      return buildPlaceholderCards(currentYear).slice(0, SLOT_COUNT);
     }
     const list = [];
     for (let i = 0; i < SLOT_COUNT; i++) {
@@ -79,7 +96,7 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
       list[0] = highlightWinner;
     }
     return list;
-  }, [eligible, highlightWinner]);
+  }, [eligible, highlightWinner, currentYear]);
 
   const count = displayCards.length;
 
@@ -239,7 +256,7 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
               className="absolute right-[24%] top-[9%] flex h-[170px] w-[115px] rotate-[8deg] flex-col items-center justify-between rounded-lg border-[2.5px] border-amber-200/90 bg-gradient-to-b from-[#9a1c22] via-[#7c1219] to-[#47080d] p-2.5 text-center shadow-2xl sm:h-[218px] sm:w-[142px]"
             >
               <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200">
-                ✦ Noel 2026 ✦
+                ✦ Noel {currentYear} ✦
               </div>
               <div className="my-auto">
                 <div className="font-script text-lg font-bold leading-tight text-amber-100 sm:text-2xl">
