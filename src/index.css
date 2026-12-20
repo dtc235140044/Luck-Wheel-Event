@@ -18,17 +18,43 @@
   }
 }
 
-/* Stage red velvet curtains background */
+/* Stage deep crimson velvet background with warm center glow */
 .stage-bg {
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(185, 28, 44, 0.55) 0%, rgba(102, 7, 17, 0.92) 55%, rgba(42, 3, 8, 1) 100%),
+    radial-gradient(ellipse 68% 58% at 50% 44%, rgba(168, 28, 38, 0.58) 0%, rgba(92, 9, 18, 0.94) 55%, rgba(36, 4, 9, 1) 100%),
+    #3d050c;
+}
+
+/* Draped side velvet curtains */
+.velvet-curtain-left {
+  background:
     repeating-linear-gradient(
-      90deg,
-      rgba(0, 0, 0, 0.28) 0px,
-      rgba(255, 255, 255, 0.04) 24px,
-      rgba(0, 0, 0, 0.32) 52px
-    ),
-    #4c0510;
+      96deg,
+      rgba(22, 2, 6, 0.72) 0px,
+      rgba(122, 16, 26, 0.42) 22px,
+      rgba(165, 28, 38, 0.25) 34px,
+      rgba(32, 3, 8, 0.76) 56px
+    );
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 48%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 48%, transparent 100%);
+}
+
+.velvet-curtain-right {
+  background:
+    repeating-linear-gradient(
+      84deg,
+      rgba(22, 2, 6, 0.72) 0px,
+      rgba(122, 16, 26, 0.42) 22px,
+      rgba(165, 28, 38, 0.25) 34px,
+      rgba(32, 3, 8, 0.76) 56px
+    );
+  mask-image: linear-gradient(270deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 48%, transparent 100%);
+  -webkit-mask-image: linear-gradient(270deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 48%, transparent 100%);
+}
+
+/* Top warm golden ambient glow */
+.stage-top-glow {
+  background: radial-gradient(ellipse 52% 28% at 50% 14%, rgba(255, 214, 128, 0.24) 0%, rgba(245, 178, 72, 0.08) 50%, transparent 80%);
 }
 
 /* Registration dark festive background */
@@ -39,75 +65,138 @@
 
 /* Soft feathered spotlight beams (no hard edges) */
 .spotlight-left {
-  background: radial-gradient(ellipse 35% 75% at 15% 18%, rgba(255, 200, 100, 0.34) 0%, rgba(255, 160, 60, 0.12) 45%, transparent 78%);
+  background: radial-gradient(ellipse 35% 75% at 15% 18%, rgba(255, 210, 120, 0.26) 0%, rgba(255, 160, 60, 0.09) 45%, transparent 78%);
   filter: blur(18px);
 }
 .spotlight-right {
-  background: radial-gradient(ellipse 35% 75% at 85% 18%, rgba(255, 200, 100, 0.34) 0%, rgba(255, 160, 60, 0.12) 45%, transparent 78%);
+  background: radial-gradient(ellipse 35% 75% at 85% 18%, rgba(255, 210, 120, 0.26) 0%, rgba(255, 160, 60, 0.09) 45%, transparent 78%);
   filter: blur(18px);
 }
 
 /* Gold metallic text */
 .gold-text {
-  background: linear-gradient(180deg, #fff6c2 0%, #f5c95c 45%, #d6931f 75%, #ffe694 100%);
+  background: linear-gradient(180deg, #fff9d6 0%, #f8d678 42%, #d89b2b 78%, #ffea9f 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
-  padding-top: 0.45em;
-  padding-bottom: 0.15em;
-  line-height: 1.5;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+  padding-top: 0.2em;
+  padding-bottom: 0.1em;
+  line-height: 1.35;
 }
 
-/* Golden glossy spin button */
-.gold-spin-btn {
-  background: linear-gradient(180deg, #fff2b2 0%, #f7d26a 30%, #d89b28 72%, #b57614 100%);
+/* Cohesive luxury burgundy glass pill */
+.stage-pill {
+  background: linear-gradient(180deg, rgba(66, 14, 21, 0.82) 0%, rgba(36, 7, 12, 0.88) 100%);
+  border: 1px solid rgba(245, 206, 122, 0.42);
   box-shadow:
-    inset 0 2px 4px rgba(255, 255, 255, 0.85),
-    inset 0 -3px 6px rgba(120, 62, 4, 0.6),
-    0 8px 25px rgba(0, 0, 0, 0.55),
-    0 0 24px rgba(247, 210, 106, 0.45);
+    inset 0 1px 0 rgba(255, 236, 179, 0.22),
+    0 6px 18px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(10px);
+}
+.stage-pill:hover {
+  border-color: rgba(252, 217, 134, 0.72);
+  background: linear-gradient(180deg, rgba(84, 18, 26, 0.88) 0%, rgba(46, 9, 15, 0.92) 100%);
+}
+
+/* Luxury champagne-gold spin button matching reference */
+.gold-spin-btn {
+  background: linear-gradient(180deg, #fff8d4 0%, #f6d57a 28%, #dfaa44 64%, #b97d1d 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.92),
+    inset 0 -3px 6px rgba(112, 58, 6, 0.58),
+    0 10px 28px rgba(0, 0, 0, 0.58),
+    0 0 26px rgba(247, 210, 106, 0.35);
   transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 .gold-spin-btn:hover:not(:disabled) {
-  transform: translateY(-2px) scale(1.03);
+  transform: translateY(-2px) scale(1.02);
   filter: brightness(1.06);
   box-shadow:
-    inset 0 2px 4px rgba(255, 255, 255, 0.9),
-    inset 0 -3px 6px rgba(120, 62, 4, 0.6),
-    0 12px 30px rgba(0, 0, 0, 0.6),
-    0 0 35px rgba(255, 224, 120, 0.7);
+    inset 0 2px 4px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 6px rgba(112, 58, 6, 0.58),
+    0 14px 32px rgba(0, 0, 0, 0.62),
+    0 0 38px rgba(255, 224, 120, 0.62);
 }
 .gold-spin-btn:active:not(:disabled) {
-  transform: translateY(1px) scale(0.98);
+  transform: translateY(1px) scale(0.985);
 }
 
-/* Festive cream ticket card */
+/* Festive cream parchment ticket card with warm gold halo */
 .lucky-card {
-  background: linear-gradient(160deg, #fffdf4 0%, #faecc8 100%);
-  border: 3px solid #d9a441;
+  background: linear-gradient(165deg, #fffef8 0%, #fcf2d6 55%, #f5e2b5 100%);
+  border: 2.5px solid #e2b859;
   box-shadow:
-    inset 0 0 0 2px #f6e1a6,
-    inset 0 0 0 4px rgba(196, 139, 40, 0.45),
-    0 12px 30px rgba(0, 0, 0, 0.55);
+    inset 0 0 0 2px rgba(255, 251, 235, 0.9),
+    inset 0 0 0 3.5px rgba(203, 152, 52, 0.45),
+    0 14px 30px rgba(0, 0, 0, 0.58),
+    0 0 18px rgba(250, 212, 118, 0.28);
 }
 
 .lucky-card-front-spin {
   box-shadow:
-    0 0 0 2px #fcd34d,
-    0 0 28px rgba(250, 204, 21, 0.7),
-    inset 0 0 0 2px #f6e1a6,
-    inset 0 0 0 4px rgba(196, 139, 40, 0.45);
+    0 0 0 2px #fde68a,
+    0 0 30px rgba(250, 204, 21, 0.72),
+    inset 0 0 0 2px rgba(255, 251, 235, 0.92),
+    inset 0 0 0 3.5px rgba(203, 152, 52, 0.5);
 }
 
-/* Snow Globe glass reflection */
+/* Emerald winners board panel */
+.winners-panel {
+  background: linear-gradient(180deg, #105536 0%, #0b4129 52%, #072c1c 100%);
+  border: 1.5px solid rgba(235, 198, 110, 0.85);
+  box-shadow:
+    inset 0 0 0 5px rgba(235, 198, 110, 0.14),
+    inset 0 1px 0 rgba(255, 240, 190, 0.35),
+    0 18px 44px rgba(0, 0, 0, 0.62);
+}
+
+/* Snow Globe glass reflection + outward radiant luminescence */
 .snow-globe-glass {
   background:
-    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.18) 22%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.14) 85%, rgba(255, 255, 255, 0.35) 100%);
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.56) 0%, rgba(255, 248, 224, 0.22) 24%, rgba(255, 232, 168, 0.08) 54%, rgba(255, 226, 152, 0.2) 82%, rgba(255, 245, 214, 0.48) 100%);
   box-shadow:
-    inset -12px -18px 36px rgba(0, 0, 0, 0.28),
-    inset 14px 16px 32px rgba(255, 255, 255, 0.42),
-    0 0 55px rgba(255, 224, 150, 0.22),
-    0 24px 60px rgba(0, 0, 0, 0.65);
+    inset -12px -18px 36px rgba(0, 0, 0, 0.22),
+    inset 14px 16px 34px rgba(255, 252, 235, 0.48),
+    inset 0 0 42px rgba(255, 228, 148, 0.32),
+    0 0 38px rgba(255, 238, 178, 0.45),
+    0 0 95px rgba(250, 198, 82, 0.38),
+    0 24px 60px rgba(0, 0, 0, 0.62);
+}
+
+/* Volumetric golden light rays radiating from the snow globe */
+@keyframes globeRaysSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes globeGlowPulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+.globe-light-rays {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 238, 170, 0.28) 0deg 8deg,
+    transparent 8deg 24deg,
+    rgba(250, 204, 92, 0.18) 24deg 30deg,
+    transparent 30deg 45deg
+  );
+  mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.95) 26%, rgba(0, 0, 0, 0.55) 52%, transparent 74%);
+  -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.95) 26%, rgba(0, 0, 0, 0.55) 52%, transparent 74%);
+  animation: globeRaysSpin 32s linear infinite;
+  filter: blur(6px);
+}
+
+.globe-core-bloom {
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 248, 210, 0.58) 0%,
+    rgba(255, 214, 108, 0.36) 34%,
+    rgba(245, 166, 42, 0.16) 56%,
+    transparent 74%
+  );
+  animation: globeGlowPulse 4s ease-in-out infinite;
 }
 
 /* Winner reveal animations */

@@ -152,30 +152,63 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
     <div className="relative flex flex-col items-center justify-center select-none">
       {/* Snow Globe + 3D Orbit Container */}
       <div className="relative flex h-[430px] w-[380px] items-center justify-center sm:h-[510px] sm:w-[680px] md:h-[540px] md:w-[740px]">
-        {/* Warm golden aura behind globe */}
+        {/* Radiant volumetric golden light emanating from the snow globe */}
         <div
-          className={`pointer-events-none absolute h-[380px] w-[380px] rounded-full blur-3xl transition-opacity duration-500 sm:h-[460px] sm:w-[460px] ${
+          className={`globe-core-bloom pointer-events-none absolute h-[520px] w-[520px] rounded-full transition-all duration-500 sm:h-[650px] sm:w-[650px] ${
+            isSpinning ? 'scale-110 brightness-125' : ''
+          }`}
+          style={{ animationPlayState: paused && !isSpinning ? 'paused' : 'running' }}
+        />
+
+        {/* Rotating soft golden light beams shining outward from globe center */}
+        <div
+          className={`globe-light-rays pointer-events-none absolute h-[560px] w-[560px] rounded-full transition-opacity duration-500 sm:h-[700px] sm:w-[700px] ${
+            isSpinning ? 'opacity-100' : 'opacity-75'
+          }`}
+          style={{
+            animationDuration: isSpinning ? '10s' : '32s',
+            animationPlayState: paused && !isSpinning ? 'paused' : 'running',
+          }}
+        />
+
+        {/* Crisp inner warm halo hugging the glass rim */}
+        <div
+          className={`pointer-events-none absolute h-[380px] w-[380px] rounded-full blur-2xl transition-opacity duration-500 sm:h-[485px] sm:w-[485px] ${
             isSpinning
-              ? 'bg-amber-400/40 opacity-100'
-              : 'bg-amber-300/22 opacity-85'
+              ? 'bg-amber-200/55 opacity-100'
+              : 'bg-amber-200/35 opacity-95'
           }`}
         />
 
-        {/* Subtle golden orbital band wrapping around the snow globe behind the cards */}
-        <div
-          className="pointer-events-none absolute z-[14] h-[165px] w-[370px] rounded-[50%] border-[6px] border-amber-500/45 bg-gradient-to-r from-amber-700/25 via-amber-300/15 to-amber-700/25 sm:h-[195px] sm:w-[650px] md:w-[700px]"
-          style={{ transform: 'translateY(48px) rotateX(68deg)' }}
-        />
+        {/* Delicate floating gold sparkles around the snow globe */}
+        <div className="pointer-events-none absolute inset-0 z-20">
+          <span className="animate-twinkle absolute left-[13%] top-[18%] h-1.5 w-1.5 rounded-full bg-amber-100 shadow-[0_0_12px_4px_rgba(253,224,71,0.85)]" />
+          <span className="animate-twinkle absolute right-[15%] top-[24%] h-2 w-2 rounded-full bg-amber-100 shadow-[0_0_14px_5px_rgba(253,224,71,0.85)]" style={{ animationDelay: '0.6s' }} />
+          <span className="animate-twinkle absolute left-[22%] top-[8%] h-1 w-1 rounded-full bg-amber-200 shadow-[0_0_10px_3px_rgba(253,224,71,0.75)]" style={{ animationDelay: '1.1s' }} />
+          <span className="animate-twinkle absolute right-[24%] top-[10%] h-1.5 w-1.5 rounded-full bg-amber-100 shadow-[0_0_12px_4px_rgba(253,224,71,0.8)]" style={{ animationDelay: '1.5s' }} />
+        </div>
 
         {/* Glass Snow Globe Sphere */}
-        <div className="snow-globe-glass relative z-10 flex h-[355px] w-[355px] flex-col items-center justify-end overflow-hidden rounded-full border-2 border-white/50 sm:h-[445px] sm:w-[445px] md:h-[475px] md:w-[475px]">
+        <div
+          className={`snow-globe-glass relative z-10 flex h-[355px] w-[355px] flex-col items-center justify-end overflow-hidden rounded-full border-2 border-amber-100/75 transition-all duration-500 sm:h-[445px] sm:w-[445px] md:h-[475px] md:w-[475px] ${
+            isSpinning ? 'shadow-[0_0_60px_rgba(255,244,190,0.75),0_0_130px_rgba(250,204,21,0.55)]' : ''
+          }`}
+        >
+          {/* Inner warm golden light radiating from inside the globe */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 58%, rgba(255, 240, 175, 0.34) 0%, rgba(255, 215, 110, 0.14) 45%, transparent 72%)',
+            }}
+          />
           {/* Subtle sparkling snow mist inside upper globe */}
           <div
-            className="pointer-events-none absolute inset-0 opacity-55"
+            className="pointer-events-none absolute inset-0 opacity-65"
             style={{
               backgroundImage:
-                'radial-gradient(circle, rgba(255,255,255,0.9) 1.4px, transparent 1.4px), radial-gradient(circle, rgba(255,255,255,0.65) 1px, transparent 1px)',
-              backgroundSize: '38px 38px, 24px 24px',
+                'radial-gradient(circle, rgba(255,255,255,0.95) 1.5px, transparent 1.5px), radial-gradient(circle, rgba(255,244,210,0.7) 1.1px, transparent 1.1px)',
+              backgroundSize: '36px 36px, 22px 22px',
               backgroundPosition: '0 0, 12px 16px',
             }}
           />
@@ -184,9 +217,9 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
           <div className="pointer-events-none relative mb-14 flex h-[280px] w-full items-center justify-center sm:mb-16 sm:h-[330px]">
             {/* Card 1 (Back-Left): Crimson Red Festive Card */}
             <div
-              className="absolute left-[11%] top-[10%] flex h-[175px] w-[118px] -rotate-[21deg] flex-col items-center justify-between rounded-lg border-[3px] border-amber-200/90 bg-gradient-to-b from-[#b91c1c] via-[#991b1b] to-[#5c0b12] p-2.5 text-center shadow-2xl sm:h-[225px] sm:w-[148px]"
+              className="absolute left-[11%] top-[12%] flex h-[175px] w-[118px] -rotate-[22deg] flex-col items-center justify-between rounded-lg border-[2.5px] border-amber-200/90 bg-gradient-to-b from-[#b91c1c] via-[#991b1b] to-[#5c0b12] p-2.5 text-center shadow-2xl sm:h-[225px] sm:w-[148px]"
             >
-              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200/90">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200/95">
                 ★ Merry Xmas ★
               </div>
               <div className="my-auto">
@@ -203,7 +236,7 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
 
             {/* Card 2 (Back-Center-Right): Warm Gold & Red Sleigh Card */}
             <div
-              className="absolute right-[24%] top-[8%] flex h-[170px] w-[115px] rotate-[8deg] flex-col items-center justify-between rounded-lg border-[3px] border-amber-200/90 bg-gradient-to-b from-[#9a1c22] via-[#7c1219] to-[#47080d] p-2.5 text-center shadow-2xl sm:h-[218px] sm:w-[142px]"
+              className="absolute right-[24%] top-[9%] flex h-[170px] w-[115px] rotate-[8deg] flex-col items-center justify-between rounded-lg border-[2.5px] border-amber-200/90 bg-gradient-to-b from-[#9a1c22] via-[#7c1219] to-[#47080d] p-2.5 text-center shadow-2xl sm:h-[218px] sm:w-[142px]"
             >
               <div className="text-[10px] font-bold uppercase tracking-widest text-amber-200">
                 ✦ Noel 2026 ✦
@@ -222,9 +255,9 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
 
             {/* Card 3 (Front-Left): Prominent Emerald Green Polar Ticket */}
             <div
-              className="absolute left-[22%] top-[7%] z-10 flex h-[192px] w-[130px] -rotate-[12deg] flex-col items-center justify-between rounded-lg border-[3px] border-[#f5dfa1] bg-gradient-to-b from-[#176138] via-[#0f4a29] to-[#082e18] p-3 text-center shadow-[0_14px_30px_rgba(0,0,0,0.65)] sm:h-[245px] sm:w-[164px]"
+              className="absolute left-[22%] top-[7%] z-10 flex h-[192px] w-[130px] -rotate-[12deg] flex-col items-center justify-between rounded-lg border-[2.5px] border-[#f5dfa1] bg-gradient-to-b from-[#176138] via-[#0f4a29] to-[#082e18] p-3 text-center shadow-[0_14px_30px_rgba(0,0,0,0.65)] sm:h-[245px] sm:w-[164px]"
             >
-              <div className="flex w-full items-center justify-between text-[11px] text-amber-300">
+              <div className="flex w-full items-center justify-between text-[10px] text-amber-300">
                 <span>❄️</span>
                 <span className="font-bold tracking-widest">NOEL TICKET</span>
                 <span>❄️</span>
@@ -243,11 +276,11 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
               </div>
             </div>
 
-            {/* Card 4 (Front-Right): Prominent Cream/Sky Vintage Polar Express Card */}
+            {/* Card 4 (Front-Right): Prominent Cream Vintage Polar Express Card */}
             <div
-              className="absolute right-[10%] top-[10%] z-10 flex h-[186px] w-[126px] rotate-[16deg] flex-col items-center justify-between rounded-lg border-[3px] border-[#f5dfa1] bg-gradient-to-b from-[#e0f2fe] via-[#fef3c7] to-[#f5d08a] p-3 text-center shadow-[0_14px_30px_rgba(0,0,0,0.6)] sm:h-[238px] sm:w-[158px]"
+              className="absolute right-[10%] top-[10%] z-10 flex h-[186px] w-[126px] rotate-[16deg] flex-col items-center justify-between rounded-lg border-[2.5px] border-[#f5dfa1] bg-gradient-to-b from-[#fffbeb] via-[#fef3c7] to-[#f5d08a] p-3 text-center shadow-[0_14px_30px_rgba(0,0,0,0.6)] sm:h-[238px] sm:w-[158px]"
             >
-              <div className="text-[10px] font-extrabold uppercase tracking-widest text-red-800/80">
+              <div className="text-[10px] font-extrabold uppercase tracking-widest text-red-900/85">
                 ★ Polar Express ★
               </div>
               <div className="my-auto">
@@ -265,26 +298,40 @@ const SnowGlobeCarousel = React.memo(function SnowGlobeCarousel({
             </div>
           </div>
 
-          {/* Pine silhouettes peeking behind the snow hill */}
-          <div className="pointer-events-none absolute bottom-12 left-10 text-4xl opacity-80 sm:text-5xl">
-            🌲
-          </div>
-          <div className="pointer-events-none absolute bottom-12 right-10 text-4xl opacity-80 sm:text-5xl">
-            🌲
-          </div>
-
           {/* Snowy hill inside bottom of globe */}
-          <div className="pointer-events-none absolute -bottom-6 left-0 right-0 z-20 h-28 rounded-[50%] bg-gradient-to-t from-[#cbd5e1] via-[#f1f5f9] to-white shadow-[0_-8px_28px_rgba(255,255,255,0.92)]" />
+          <div className="pointer-events-none absolute -bottom-7 left-0 right-0 z-20 h-28 rounded-[50%] bg-gradient-to-t from-[#cbd5e1] via-[#f1f5f9] to-white shadow-[0_-8px_28px_rgba(255,255,255,0.92)]" />
 
-          {/* Specular glass dome highlight arc */}
-          <div className="pointer-events-none absolute left-10 top-6 z-20 h-24 w-44 -rotate-[24deg] rounded-full bg-white/30 blur-md" />
-          <div className="pointer-events-none absolute right-12 top-10 z-20 h-12 w-12 rounded-full bg-white/25 blur-sm" />
+          {/* Crisp specular glass dome highlights */}
+          <div className="pointer-events-none absolute left-9 top-6 z-20 h-24 w-48 -rotate-[25deg] rounded-full bg-white/32 blur-md" />
+          <div className="pointer-events-none absolute right-12 top-11 z-20 h-14 w-14 rounded-full bg-white/25 blur-sm" />
+          <div className="pointer-events-none absolute inset-1.5 z-20 rounded-full border border-white/25" />
         </div>
 
-        {/* Wooden/Bronze Snow Globe Pedestal Base */}
+        {/* Sculpted Mahogany Wooden Snow Globe Pedestal Base with Gold Filigree */}
         <div className="pointer-events-none absolute -bottom-1 z-10 flex flex-col items-center sm:bottom-0">
-          <div className="h-6 w-60 rounded-t-xl border-t border-amber-300/60 bg-gradient-to-r from-[#5c2c16] via-[#b06031] to-[#4a2210] shadow-lg sm:w-72" />
-          <div className="h-10 w-68 rounded-b-2xl rounded-t-md border-b-2 border-amber-200/35 bg-gradient-to-r from-[#451d0d] via-[#8c4621] to-[#3b1709] shadow-[0_14px_30px_rgba(0,0,0,0.85)] sm:w-80" />
+          <div className="h-5 w-56 rounded-t-2xl border-t border-amber-200/55 bg-gradient-to-r from-[#3f1c0e] via-[#8f4c24] to-[#3a190c] shadow-lg sm:w-[272px]" />
+          <div className="relative flex h-12 w-64 items-center justify-center rounded-b-[22px] rounded-t-md border-b-2 border-amber-300/40 bg-gradient-to-r from-[#2c1208] via-[#6e3618] to-[#260f06] shadow-[0_18px_36px_rgba(0,0,0,0.88)] sm:w-[304px]">
+            {/* Subtle wood highlight ridge */}
+            <div className="absolute inset-x-4 top-1.5 h-px bg-gradient-to-r from-transparent via-amber-200/40 to-transparent" />
+            {/* Centered ornate gold filigree emblem */}
+            <svg viewBox="0 0 110 24" className="h-5 w-24 opacity-90" fill="none">
+              <path
+                d="M12 12 C 26 12, 32 4, 44 6 C 50 7, 52 11, 55 12 C 58 11, 60 7, 66 6 C 78 4, 84 12, 98 12"
+                stroke="#f3cf7a"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M34 15 C 42 20, 50 18, 55 13 C 60 18, 68 20, 76 15"
+                stroke="#e0ad48"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+              <circle cx="55" cy="11" r="2.2" fill="#fef08a" />
+            </svg>
+          </div>
+          {/* Soft pedestal floor shadow */}
+          <div className="mt-0.5 h-3 w-72 rounded-full bg-black/55 blur-md sm:w-80" />
         </div>
 
         {/* 3D Rotating Ring of Large Ornate Cards (Positioned lower so the 4 postcards shine above!) */}

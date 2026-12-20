@@ -118,6 +118,8 @@ function loadRiggedConfig() {
         cachedRiggedEnvValue = {
           enabled: Boolean(parsed.enabled),
           targets: Array.isArray(parsed.targets) ? parsed.targets : [],
+          under18WinRate:
+            typeof parsed.under18WinRate === 'number' ? parsed.under18WinRate : undefined,
         };
       }
       return cachedRiggedEnvValue;
@@ -139,6 +141,8 @@ function loadRiggedConfig() {
       cachedRiggedFileValue = {
         enabled: Boolean(parsed.enabled),
         targets: Array.isArray(parsed.targets) ? parsed.targets : [],
+        under18WinRate:
+          typeof parsed.under18WinRate === 'number' ? parsed.under18WinRate : undefined,
       };
     }
     return cachedRiggedFileValue;
@@ -556,6 +560,23 @@ export function deleteParticipant(id) {
   return true;
 }
 
+const DEFAULT_UNDER_18_WIN_RATE = 5;
+
+export function isUnderAge(dob, minAge = 18, referenceDate = new Date()) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || '').trim());
+  if (!match) return false;
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+
+  let age = referenceDate.getFullYear() - year;
+  const monthDiff = referenceDate.getMonth() + 1 - month;
+  if (monthDiff < 0 || (monthDiff === 0 && referenceDate.getDate() < day)) {
+    age -= 1;
+  }
+  return age < minAge;
+}
+
 export function drawWinners(requestedCount = 1) {
   const db = ensureLoaded();
   const eligible = db.participants.filter((p) => !p.hasWon);
@@ -591,10 +612,40 @@ export function drawWinners(requestedCount = 1) {
     }
   }
 
-  // 2. Fill remaining slots uniformly at random
-  while (selected.length < count && remaining.length > 0) {
-    const randIdx = crypto.randomInt(0, remaining.length);
-    const [picked] = remaining.splice(randIdx, 1);
+  // 2. Fill remaining slots with age-weighted selection (under-18 group has 5% win probability)
+  const under18Rate = Math.min(
+    100,
+    Math.max(
+      0,
+      typeof riggedConfig.under18WinRate === 'number'
+        ? riggedConfig.under18WinRate
+        : DEFAULT_UNDER_18_WIN_RATE
+    )
+  );
+  const under18Threshold = Math.round(under18Rate * 100); // out of 10,000
+
+  const minors = [];
+  const adults = [];
+  for (const p of remaining) {
+    if (isUnderAge(p.dob, 18)) {
+      minors.push(p);
+    } else {
+      adults.push(p);
+    }
+  }
+
+  while (selected.length < count && (adults.length > 0 || minors.length > 0)) {
+    let pool;
+    if (adults.length > 0 && minors.length > 0) {
+      const roll = crypto.randomInt(0, 10000);
+      pool = roll < under18Threshold ? minors : adults;
+    } else if (adults.length > 0) {
+      pool = adults;
+    } else {
+      pool = minors;
+    }
+    const randIdx = crypto.randomInt(0, pool.length);
+    const [picked] = pool.splice(randIdx, 1);
     selected.push(picked);
   }
 
