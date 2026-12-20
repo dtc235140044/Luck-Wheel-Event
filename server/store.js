@@ -161,11 +161,165 @@ function generateUniqueCode(existingCodes) {
   return `NOEL${fallback}`;
 }
 
+export function normalizeDeviceId(raw) {
+  const val = String(raw || '').trim();
+  if (!/^[a-zA-Z0-9_-]{12,128}$/.test(val)) {
+    return null;
+  }
+  return val;
+}
+
+export function normalizeFingerprint(raw) {
+  const val = String(raw || '').trim();
+  if (!/^[a-zA-Z0-9_-]{8,128}$/.test(val)) {
+    return null;
+  }
+  return val;
+}
+
+export function normalizeClientIp(raw) {
+  const first = String(raw || '').split(',')[0].trim().toLowerCase();
+  if (!first) return null;
+  const cleaned = first.startsWith('::ffff:') ? first.slice(7) : first;
+  if (!cleaned || cleaned.length > 64) return null;
+  return cleaned;
+}
+
+function isPrivateLanDeviceIp(ip) {
+  if (!ip) return false;
+  if (ip === '127.0.0.1' || ip === '::1') return false;
+  if (ip.startsWith('192.168.') || ip.startsWith('10.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return true;
+  return false;
+}
+
+export function normalizeVietnameseName(raw = '') {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function collapseRepeatedChars(str) {
+  return String(str || '').replace(/(.)\1+/g, '$1');
+}
+
+function sameCharHistogram(a, b) {
+  if (a.length !== b.length) return false;
+  const counts = new Map();
+  for (let i = 0; i < a.length; i++) {
+    counts.set(a[i], (counts.get(a[i]) || 0) + 1);
+  }
+  for (let i = 0; i < b.length; i++) {
+    const c = counts.get(b[i]);
+    if (!c) return false;
+    if (c === 1) counts.delete(b[i]);
+    else counts.set(b[i], c - 1);
+  }
+  return counts.size === 0;
+}
+
+function canPartitionWithTokens(targetCompact, tokens) {
+  if (!targetCompact || !Array.isArray(tokens) || tokens.length === 0 || tokens.length > 7) {
+    return false;
+  }
+  const totalLen = tokens.reduce((sum, t) => sum + t.length, 0);
+  if (totalLen !== targetCompact.length) return false;
+  if (!sameCharHistogram(targetCompact, tokens.join(''))) return false;
+
+  const used = new Array(tokens.length).fill(false);
+  function dfs(pos) {
+    if (pos === targetCompact.length) return true;
+    const triedAtPos = new Set();
+    for (let i = 0; i < tokens.length; i++) {
+      if (used[i]) continue;
+      const tok = tokens[i];
+      if (!tok || triedAtPos.has(tok)) continue;
+      if (targetCompact.startsWith(tok, pos)) {
+        triedAtPos.add(tok);
+        used[i] = true;
+        if (dfs(pos + tok.length)) return true;
+        used[i] = false;
+      }
+    }
+    return false;
+  }
+
+  return dfs(0);
+}
+
+export function isSamePersonNameVariant(nameA, nameB) {
+  const normA = normalizeVietnameseName(nameA);
+  const normB = normalizeVietnameseName(nameB);
+  if (!normA || !normB) return false;
+
+  const tokensA = normA.split(' ').filter(Boolean);
+  const tokensB = normB.split(' ').filter(Boolean);
+  const compactA = tokensA.join('');
+  const compactB = tokensB.join('');
+
+  // 1. Exact compact match (handles accent stripping, case, punctuation, concatenation: "Lê Trung Hiếu" vs "lê trunghieu")
+  if (compactA === compactB) return true;
+
+  // 2. Repeated-letter compact match (handles "le trung hieuu", "lee trung hieu")
+  const collapsedCompactA = collapseRepeatedChars(compactA);
+  const collapsedCompactB = collapseRepeatedChars(compactB);
+  if (collapsedCompactA === collapsedCompactB) return true;
+
+  // 3. Reordered tokens match (handles "Lê Trung Hiếu" vs "hieu trung le", "hiếu lê trung")
+  const sortedA = [...tokensA].sort().join('|');
+  const sortedB = [...tokensB].sort().join('|');
+  if (sortedA === sortedB) return true;
+
+  const collapsedTokensA = tokensA.map(collapseRepeatedChars);
+  const collapsedTokensB = tokensB.map(collapseRepeatedChars);
+  if ([...collapsedTokensA].sort().join('|') === [...collapsedTokensB].sort().join('|')) {
+    return true;
+  }
+
+  // 4. Concatenated + reordered token permutation match (handles "hieutrungle", "trunghieule", "hieu letrung")
+  if (
+    compactA.length === compactB.length &&
+    (canPartitionWithTokens(compactB, tokensA) || canPartitionWithTokens(compactA, tokensB))
+  ) {
+    return true;
+  }
+
+  // 5. Concatenated + reordered + repeated-letter match (handles "hieutrungleee")
+  if (
+    collapsedCompactA.length === collapsedCompactB.length &&
+    (canPartitionWithTokens(collapsedCompactB, collapsedTokensA) ||
+      canPartitionWithTokens(collapsedCompactA, collapsedTokensB))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function toPublicParticipant(p) {
+  if (!p) return null;
+  return {
+    id: p.id,
+    code: p.code,
+    fullName: p.fullName,
+    phone: p.phone,
+    dob: p.dob,
+    registeredAt: p.registeredAt,
+    hasWon: Boolean(p.hasWon),
+    wonAt: p.wonAt || null,
+  };
+}
+
 function buildStateCaches() {
   const db = ensureLoaded();
-  const participants = [...db.participants].sort(
-    (a, b) => Date.parse(b.registeredAt) - Date.parse(a.registeredAt)
-  );
+  const participants = [...db.participants]
+    .sort((a, b) => Date.parse(b.registeredAt) - Date.parse(a.registeredAt))
+    .map(toPublicParticipant);
   const eligible = participants.filter((p) => !p.hasWon);
   const winners = participants
     .filter((p) => p.hasWon)
@@ -187,6 +341,47 @@ function buildStateCaches() {
     totalCount: participants.length,
     eligibleCount: eligible.length,
     winnerCount: winners.length,
+  };
+}
+
+function findMatchingDeviceParticipant(db, { deviceIds = [], hardwareFingerprint = null, clientIp = null }) {
+  const validIds = [...new Set((deviceIds || []).map(normalizeDeviceId).filter(Boolean))];
+  const fp = normalizeFingerprint(hardwareFingerprint);
+  const ip = normalizeClientIp(clientIp);
+
+  // 1. Direct deviceId match (HttpOnly cookie / localStorage / IndexedDB)
+  if (validIds.length > 0) {
+    const byId = db.participants.find((p) => p.deviceId && validIds.includes(p.deviceId));
+    if (byId) return byId;
+  }
+
+  // 2. Cross-browser / Incognito match on same device via Hardware Fingerprint + IP
+  if (fp && ip) {
+    const byFpAndIp = db.participants.find(
+      (p) => p.hardwareFingerprint === fp && p.clientIp === ip
+    );
+    if (byFpAndIp) return byFpAndIp;
+  }
+
+  // 3. On local Wi-Fi LAN, each phone has its own private IP -> lock across all browsers/incognito
+  if (isPrivateLanDeviceIp(ip)) {
+    const byLanIp = db.participants.find((p) => p.clientIp === ip);
+    if (byLanIp) return byLanIp;
+  }
+
+  return null;
+}
+
+export function findParticipantByDevice(opts = {}) {
+  const normalizedOpts = Array.isArray(opts) ? { deviceIds: opts } : opts || {};
+  const db = ensureLoaded();
+  const found = findMatchingDeviceParticipant(db, normalizedOpts);
+  if (!found) {
+    return null;
+  }
+  return {
+    participant: toPublicParticipant(found),
+    deviceId: found.deviceId || null,
   };
 }
 
@@ -245,10 +440,20 @@ export function normalizeAndValidateDob(raw) {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-export function registerParticipant({ fullName, phone, dob }) {
+export function registerParticipant({
+  fullName,
+  phone,
+  dob,
+  deviceIds = [],
+  hardwareFingerprint = null,
+  clientIp = null,
+}) {
   const trimmedName = String(fullName || '').trim();
   const normalizedPhone = normalizePhone(phone);
   const trimmedDob = String(dob || '').trim();
+  const validDeviceIds = [...new Set((deviceIds || []).map(normalizeDeviceId).filter(Boolean))];
+  const fp = normalizeFingerprint(hardwareFingerprint);
+  const ip = normalizeClientIp(clientIp);
 
   if (!trimmedName || trimmedName.length < 2) {
     throw new Error('Vui lòng nhập họ và tên hợp lệ.');
@@ -265,13 +470,55 @@ export function registerParticipant({ fullName, phone, dob }) {
   }
 
   const db = ensureLoaded();
-  const existing = db.participants.find((p) => normalizePhone(p.phone) === normalizedPhone);
-  if (existing) {
-    return { existing: true, participant: existing };
+
+  // 1. Check device lock (cookie/storage deviceId + cross-browser hardwareFingerprint/IP)
+  const existingByDevice = findMatchingDeviceParticipant(db, {
+    deviceIds: validDeviceIds,
+    hardwareFingerprint: fp,
+    clientIp: ip,
+  });
+  if (existingByDevice) {
+    if (!existingByDevice.deviceId) {
+      existingByDevice.deviceId = validDeviceIds[0] || crypto.randomUUID();
+      markDirty();
+    }
+    return {
+      existing: true,
+      reason: 'device',
+      participant: toPublicParticipant(existingByDevice),
+      deviceId: existingByDevice.deviceId,
+    };
+  }
+
+  // 2. Check duplicate phone number
+  const existingByPhone = db.participants.find((p) => normalizePhone(p.phone) === normalizedPhone);
+  if (existingByPhone) {
+    if (existingByPhone.deviceId && !validDeviceIds.includes(existingByPhone.deviceId)) {
+      throw new Error('Số điện thoại này đã được đăng ký trước đó. Vui lòng kiểm tra lại số điện thoại!');
+    }
+    if (!existingByPhone.deviceId) {
+      existingByPhone.deviceId = validDeviceIds[0] || crypto.randomUUID();
+      if (fp && !existingByPhone.hardwareFingerprint) existingByPhone.hardwareFingerprint = fp;
+      if (ip && !existingByPhone.clientIp) existingByPhone.clientIp = ip;
+      markDirty();
+    }
+    return {
+      existing: true,
+      reason: 'device',
+      participant: toPublicParticipant(existingByPhone),
+      deviceId: existingByPhone.deviceId,
+    };
+  }
+
+  // 3. Check Vietnamese name variants (accent-stripped, concatenated, reordered, repeated chars)
+  const existingByName = db.participants.find((p) => isSamePersonNameVariant(p.fullName, trimmedName));
+  if (existingByName) {
+    throw new Error('Họ và tên này (hoặc tên viết tương tự) đã được đăng ký trước đó!');
   }
 
   const existingCodes = new Set(db.participants.map((p) => p.code));
   const code = generateUniqueCode(existingCodes);
+  const canonicalDeviceId = validDeviceIds[0] || crypto.randomUUID();
 
   const participant = {
     id: crypto.randomUUID(),
@@ -282,12 +529,20 @@ export function registerParticipant({ fullName, phone, dob }) {
     registeredAt: new Date().toISOString(),
     hasWon: false,
     wonAt: null,
+    deviceId: canonicalDeviceId,
+    hardwareFingerprint: fp,
+    clientIp: ip,
   };
 
   db.participants.push(participant);
   markDirty();
 
-  return { existing: false, participant };
+  return {
+    existing: false,
+    reason: null,
+    participant: toPublicParticipant(participant),
+    deviceId: canonicalDeviceId,
+  };
 }
 
 export function deleteParticipant(id) {

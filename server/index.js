@@ -13,6 +13,10 @@ import {
   deleteParticipant,
   drawWinners,
   flushDbNow,
+  findParticipantByDevice,
+  normalizeDeviceId,
+  normalizeFingerprint,
+  normalizeClientIp,
 } from './store.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -93,6 +97,45 @@ function scheduleBroadcastState() {
   }
 }
 
+const DEVICE_COOKIE_NAME = 'noel_device_id';
+const DEVICE_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+function parseCookies(req) {
+  const header = req.headers?.cookie;
+  if (!header) return {};
+  const out = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isSecureRequest(req) {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  return Boolean(req.secure || forwardedProto === 'https');
+}
+
+function setDeviceCookie(req, res, deviceId) {
+  const normalized = normalizeDeviceId(deviceId);
+  if (!normalized) return;
+  res.cookie(DEVICE_COOKIE_NAME, normalized, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecureRequest(req),
+    maxAge: DEVICE_COOKIE_MAX_AGE_MS,
+    path: '/',
+  });
+}
+
 // API Routes
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, time: Date.now() });
@@ -143,14 +186,78 @@ app.get('/api/state', (_req, res) => {
   res.json(getState());
 });
 
+function getClientIp(req) {
+  const forwarded = req.headers?.['x-forwarded-for'];
+  const raw = forwarded || req.ip || req.socket?.remoteAddress || '';
+  return normalizeClientIp(raw);
+}
+
+app.get('/api/my-registration', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const cookies = parseCookies(req);
+  const cookieDeviceId = normalizeDeviceId(cookies[DEVICE_COOKIE_NAME]);
+  const queryDeviceId = normalizeDeviceId(req.query?.deviceId);
+  const queryFp = normalizeFingerprint(req.query?.fp);
+  const clientIp = getClientIp(req);
+
+  const match = findParticipantByDevice({
+    deviceIds: [cookieDeviceId, queryDeviceId],
+    hardwareFingerprint: queryFp,
+    clientIp,
+  });
+
+  if (match) {
+    setDeviceCookie(req, res, match.deviceId);
+    return res.json({
+      ok: true,
+      registered: true,
+      participant: match.participant,
+      deviceId: match.deviceId,
+    });
+  }
+
+  const activeDeviceId = cookieDeviceId || queryDeviceId || null;
+  if (activeDeviceId) {
+    setDeviceCookie(req, res, activeDeviceId);
+  }
+  return res.json({
+    ok: true,
+    registered: false,
+    participant: null,
+    deviceId: activeDeviceId,
+  });
+});
+
 app.post('/api/register', (req, res) => {
   try {
-    const { fullName, phone, dob } = req.body || {};
-    const result = registerParticipant({ fullName, phone, dob });
+    const {
+      fullName,
+      phone,
+      dob,
+      deviceId: bodyDeviceIdRaw,
+      hardwareFingerprint: bodyFpRaw,
+    } = req.body || {};
+    const cookies = parseCookies(req);
+    const cookieDeviceId = normalizeDeviceId(cookies[DEVICE_COOKIE_NAME]);
+    const bodyDeviceId = normalizeDeviceId(bodyDeviceIdRaw);
+    const hardwareFingerprint = normalizeFingerprint(bodyFpRaw);
+    const clientIp = getClientIp(req);
+
+    const result = registerParticipant({
+      fullName,
+      phone,
+      dob,
+      deviceIds: [cookieDeviceId, bodyDeviceId],
+      hardwareFingerprint,
+      clientIp,
+    });
+    setDeviceCookie(req, res, result.deviceId);
     res.json({
       ok: true,
       existing: result.existing,
+      reason: result.reason,
       participant: result.participant,
+      deviceId: result.deviceId,
     });
     if (!result.existing) {
       scheduleBroadcastState();

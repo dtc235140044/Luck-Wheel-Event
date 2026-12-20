@@ -1,7 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Sparkles, Gift, Copy, Check } from 'lucide-react';
 import Snowfall from '../components/Snowfall';
 import { CornerGarland, GiftBox, CandyCane } from '../components/ChristmasDecor';
+import {
+  loadDeviceLock,
+  saveDeviceLock,
+  clearSavedTicket,
+  getHardwareFingerprint,
+} from '../utils/deviceLock';
 
 function LetterIcon() {
   return (
@@ -78,10 +84,78 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [dob, setDob] = useState('');
+  const [deviceId, setDeviceId] = useState('');
+  const [hardwareFingerprint, setHardwareFingerprint] = useState('');
+  const [checkingDevice, setCheckingDevice] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verifyDeviceStatus() {
+      const local = await loadDeviceLock();
+      if (cancelled) return;
+      setDeviceId(local.deviceId);
+      setHardwareFingerprint(local.hardwareFingerprint || '');
+
+      try {
+        const params = new URLSearchParams({ deviceId: local.deviceId });
+        if (local.hardwareFingerprint) {
+          params.set('fp', local.hardwareFingerprint);
+        }
+        const res = await fetch(`/api/my-registration?${params.toString()}`, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (res.ok && data.ok) {
+          const resolvedId = data.deviceId || local.deviceId;
+          setDeviceId(resolvedId);
+
+          if (data.registered && data.participant) {
+            await saveDeviceLock(resolvedId, data.participant);
+            if (!cancelled) {
+              setResult({
+                ok: true,
+                existing: true,
+                reason: 'device',
+                participant: data.participant,
+              });
+            }
+          } else {
+            await clearSavedTicket(resolvedId);
+            if (!cancelled) {
+              setResult(null);
+            }
+          }
+        }
+      } catch {
+        // Offline fallback: still display locally cached ticket if available
+        if (!cancelled && local.participant?.code) {
+          setResult({
+            ok: true,
+            existing: true,
+            reason: 'device',
+            participant: local.participant,
+          });
+        }
+      } finally {
+        if (!cancelled) {
+          setCheckingDevice(false);
+        }
+      }
+    }
+
+    verifyDeviceStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -93,15 +167,39 @@ export default function RegisterPage() {
     }
     setLoading(true);
     try {
+      let currentDeviceId = deviceId;
+      let currentFp = hardwareFingerprint;
+      if (!currentDeviceId) {
+        const local = await loadDeviceLock();
+        currentDeviceId = local.deviceId;
+        currentFp = local.hardwareFingerprint || '';
+        setDeviceId(currentDeviceId);
+        setHardwareFingerprint(currentFp);
+      } else if (!currentFp) {
+        currentFp = getHardwareFingerprint();
+        setHardwareFingerprint(currentFp);
+      }
+
       const res = await fetch('/api/register', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, phone, dob: isoDob }),
+        body: JSON.stringify({
+          fullName,
+          phone,
+          dob: isoDob,
+          deviceId: currentDeviceId,
+          hardwareFingerprint: currentFp,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Đăng ký không thành công. Vui lòng thử lại.');
       }
+
+      const resolvedId = data.deviceId || currentDeviceId;
+      setDeviceId(resolvedId);
+      await saveDeviceLock(resolvedId, data.participant);
       setResult(data);
     } catch (err) {
       setError(err.message);
@@ -171,7 +269,14 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        {!result ? (
+        {checkingDevice ? (
+          <div className="flex flex-col items-center justify-center py-14 text-center">
+            <div className="mb-3 h-10 w-10 animate-spin rounded-full border-4 border-amber-300/30 border-t-amber-300" />
+            <p className="text-sm font-semibold text-amber-100/90">
+              Đang kiểm tra thông tin thiết bị...
+            </p>
+          </div>
+        ) : !result ? (
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Field 1: Họ và tên */}
             <div className="relative rounded-2xl border-2 border-amber-500/80 bg-gradient-to-b from-[#fffef7] to-[#f9ecd0] px-4 py-3 text-slate-900 shadow-lg">
@@ -270,7 +375,7 @@ export default function RegisterPage() {
             <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-emerald-400/50 bg-emerald-900/50 px-4 py-1.5 text-xs font-semibold text-emerald-200">
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
               {result.existing
-                ? 'Số điện thoại này đã đăng ký trước đó!'
+                ? 'Thiết bị này đã đăng ký! Mỗi thiết bị chỉ nhận 1 mã dự thưởng.'
                 : 'Đăng ký tham gia thành công!'}
             </div>
 
